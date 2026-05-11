@@ -61,7 +61,7 @@ Los comandos se envían en formato ASCII terminados en `\n` o `\r\n`.
 | Comando     | Parámetros                            | Descripción                                                         |
 | :---------- | :------------------------------------ | :------------------------------------------------------------------ |
 | `SetSignal` | `CH,TYPE,AMP,FREQ,PHASE,SAMPLES`      | Configura señal base (TYPE: 0:Noise, 1:Sine, 2:Square, 3:Triangle). |
-| `AddSignal` | `CH,TYPE,AMP,FREQ_FACT,PHASE,SAMPLES` | Suma una señal al buffer actual.                                    |
+| `AddSignal` | `CH,TYPE,AMP,FREQ_FACT,PHASE,SAMPLES` | Suma una señal al buffer actual. **`FREQ_FACT` en la linea de comando** (texto enviado por serie): entero = factor multiplicativo respecto a la frecuencia ya en el buffer × **1000** (ej. ×2 → `2000`). Ver [03 - Generación de señal](./03_Comandos_Generacion_Señal.md) §1.2. |
 | `SetOffset` | `CH,SAMPLES`                          | Rellena el buffer con valor DC medio (2048).                        |
 
 <a id="sec-2-4"></a>

@@ -1,0 +1,310 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css"
+    />
+    <script
+      defer
+      src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"
+    ></script>
+    <script
+      defer
+      src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js"
+      onload="renderMathInElement(document.body)"
+    ></script>
+    <style>
+      body {
+        font-family: "Segoe UI", sans-serif;
+        padding: 50px;
+        line-height: 1.6;
+        max-width: 900px;
+        margin: auto;
+      }
+      h1 {
+        color: #2c3e50;
+        border-bottom: 2px solid #3498db;
+      }
+      h2 {
+        color: #2980b9;
+        margin-top: 30px;
+      }
+      code {
+        background: #f4f4f4;
+        padding: 2px 5px;
+        border-radius: 3px;
+      }
+      img {
+        max-width: 100%;
+        border: 1px solid #ddd;
+        display: block;
+        margin: 20px auto;
+      }
+      .footer {
+        margin-top: 50px;
+        font-size: 0.8em;
+        color: #95a5a6;
+        text-align: center;
+      }
+    </style>
+  </head>
+  <body>
+    <h1 id="uberprufung-und-korrektur-des-analogfilters-in-der-doa-anwendung">
+      Überprüfung und Korrektur des Analogfilters in der DOA-Anwendung
+    </h1>
+    <h2 id="1-allgemeiner-kontext">1. Allgemeiner Kontext</h2>
+    <p>
+      Während der Entwicklung des Schalleinfallsrichtung-Erkennungssystems (DOA
+      - Direction of Arrival), das auf vier analogen Mikrofonen basiert, wurden
+      unbefriedigende Verhaltensweise in den Ergebnissen des
+      Richtungsschätzungsalgorithmus identifiziert. Da die digitale Verarbeitung
+      und die DOA-Methodik bereits weit fortgeschritten waren, wurde
+      beschlossen, das analoge Front-End zu überprüfen, insbesondere den
+      Filter/Vorverstärker, der jedem Mikrofon zugeordnet ist.
+    </p>
+    <p>
+      Ziel dieser Überprüfung war es, sicherzustellen, dass der Frequenzgang und
+      die Verstärkung der analogen Schaltung mit den realen Anforderungen einer
+      DOA-Anwendung auf Basis von TDOA (Time Difference of Arrival)
+      übereinstimmen.
+    </p>
+    <h2 id="2-im-ursprunglichen-filter-erkannte-probleme">
+      2. Im ursprünglichen Filter erkannte Probleme
+    </h2>
+    <p>
+      Die Analyse des ursprünglich implementierten Filters ergab zwei
+      Hauptprobleme:
+    </p>
+    <h3 id="21-ungenugende-bandbreite-fur-die-doa-anwendung">
+      2.1 Ungenügende Bandbreite für die DOA-Anwendung
+    </h3>
+    <p>
+      Der ursprüngliche Filter wies einen schmalbandigen Bandpass-Frequenzgang
+      auf, dessen nutzbares Band um einige hundert Hertz zentriert war und eine
+      obere Grenzfrequenz in der Größenordnung von 1–2 kHz hatte.
+    </p>
+    <p>
+      Obwohl diese Art von Band für sehr spezifische Audioanwendungen (z. B.
+      gefilterte Sprache) gültig sein kann, ist sie für ein
+      Korrelations-basiertes DOA-System nicht geeignet, da:
+    </p>
+    <ul>
+      <li>
+        Die zeitliche Auflösung direkt von der effektiven Bandbreite abhängt.
+      </li>
+      <li>
+        Ein schmales Band breite und mehrdeutige Korrelationsspitzen erzeugt.
+      </li>
+      <li>
+        Die Winkelgenauigkeit beeinträchtigt wird, insbesondere bei
+        Mikrofonabständen in der Größenordnung von 10 cm.
+      </li>
+    </ul>
+    <h3 id="22-nichteinhaltung-des-verstarkungs-bandbreiten-produkts-gbw">
+      2.2 Nichteinhaltung des Verstärkungs-Bandbreiten-Produkts (GBW)
+    </h3>
+    <p>
+      Zusätzlich zum Bandbreitenproblem wurde festgestellt, dass der
+      ursprüngliche Filter beabsichtigte, hohe analoge Verstärkungen (≈50–60 dB)
+      unter Verwendung eines MAX4466 Operationsverstärkers zu erzielen, dessen
+      GBW etwa 600 kHz beträgt.
+    </p>
+    <p>Dies impliziert eine grundlegende Einschränkung:</p>
+    <p>$$BW \approx \frac{GBW}{G}$$</p>
+    <p>Daraus folgt:</p>
+    <ul>
+      <li>Bei 60 dB (G≈1000) → BW ≈ 600 Hz</li>
+      <li>Bei 50 dB (G≈316) → BW ≈ 2 kHz</li>
+    </ul>
+    <p>
+      In der Praxis konnte die Schaltung die gewünschte Bandbreite physikalisch
+      nicht erreichen, selbst wenn die RC-Werte dies zu indizieren schienen. Der
+      reale obere Pol wurde durch den Operationsverstärker selbst dominiert.
+    </p>
+    <h2 id="3-systemanalyse-und-neudefinition-der-ziele">
+      3. Systemanalyse und Neudefinition der Ziele
+    </h2>
+    <p>
+      Nach Analyse des Gesamtsystems (Array-Geometrie, Mikrofone, Fs des ADC und
+      DOA-Algorithmus) wurden folgende Schlüsselergebnisse festgehalten:
+    </p>
+    <ul>
+      <li>
+        Das System verwendet 4 kreuzförmig angeordnete Mikrofone, die um 90°
+        versetzt sind und einen Abstand von ca. 10 cm zueinander haben.
+      </li>
+      <li>Die Abtastung erfolgt mit Fs = 48 kHz.</li>
+      <li>
+        Der DOA-Algorithmus basiert auf der Schätzung von Zeitverzögerungen
+        (TDOA) mittels Korrelation.
+      </li>
+    </ul>
+    <p>In diesem Kontext:</p>
+    <ul>
+      <li>Das Nutzband ist ein kritischer Faktor für die DOA-Präzision.</li>
+      <li>
+        Extreme analoge Verstärkung hat keine Priorität, solange der ADC über
+        einen ausreichenden SNR verfügt.
+      </li>
+      <li>
+        Es ist vorzuziehen, die Bandbreite gegenüber der Verstärkung innerhalb
+        der Einschränkungen der bestehenden Schaltung zu priorisieren.
+      </li>
+    </ul>
+    <h2 id="4-angewandte-losung">4. Angewandte Lösung</h2>
+    <p>
+      Da die Hardware bereits gefertigt war und das Hinzufügen neuer
+      Verstärkerstufen nicht realisierbar war, wurde die Lösung an die realen
+      Möglichkeiten der bestehenden Schaltung angepasst.
+    </p>
+    <h3 id="41-neudefinition-des-frequenzgangs">
+      4.1 Neudefinition des Frequenzgangs
+    </h3>
+    <p>
+      Die Werte der RC-Komponenten, die den Bandpassfilter definieren, wurden
+      neu entworfen, um folgende Ziele zu erreichen:
+    </p>
+    <ul>
+      <li>Ein möglichst breites Nutzband für Audio.</li>
+      <li>Eine mit dem GBW des MAX4466 kompatible Verstärkung.</li>
+      <li>
+        Vermeidung von Sättigung und Verzerrung unter moderaten SPL-Bedingungen.
+      </li>
+    </ul>
+    <p>Die endgültig gewählten Werte sind wie folgt (pro Kanal):</p>
+    <ul>
+      <li><strong>R1</strong> = 8.2 kΩ</li>
+      <li><strong>C1</strong> = 1 µF → unterer Pol ≈ 20–25 Hz</li>
+      <li><strong>R2</strong> = 274 kΩ</li>
+      <li><strong>C2</strong> = 22 pF → idealer oberer RC-Pol ≈ 25–30 kHz</li>
+    </ul>
+    <p>Die Verstärkung im mittleren Frequenzband beträgt ca.:</p>
+    <p>
+      $$G \approx 1 + \frac{R_2}{R_1} \approx 34 (\approx 30–31 \text{ dB})$$
+    </p>
+    <h3 id="42-reserve-im-oberen-pol">4.2 Reserve im oberen Pol</h3>
+    <p>
+      Wie während der Analyse empfohlen, wurde der obere RC-Pol des Filters über
+      das Zielband hinaus gelegt, so dass:
+    </p>
+    <ul>
+      <li>
+        Die reale Bandbreitengrenze durch das Verstärkungs-Bandbreiten-Produkt
+        des Verstärkers bestimmt wird.
+      </li>
+      <li>
+        Zusätzliche Dämpfungen durch den RC-Filter selbst vermieden werden.
+      </li>
+      <li>
+        Ein möglichst flacher Frequenzgang innerhalb des nutzbaren Bandes
+        gewährleistet wird.
+      </li>
+    </ul>
+    <p>
+      Experimentelle Messungen zeigen eine effektive Bandbreite von ca. 20 Hz –
+      17/18 kHz, was konsistent mit dem GBW des MAX4466 und der gewählten
+      Verstärkung ist.
+    </p>
+    <h2 id="5-rechtfertigung-der-losung-fur-die-doa-anwendung">
+      5. Rechtfertigung der Lösung für die DOA-Anwendung
+    </h2>
+    <p>
+      Die gewählte Lösung ist aus folgenden Gründen für die DOA-Anwendung
+      geeignet:
+    </p>
+    <ul>
+      <li>
+        Sie erhöht die nutzbare Bandbreite signifikant und verbessert die
+        zeitliche Auflösung des TDOA-Algorithmus.
+      </li>
+      <li>
+        Sie reduziert die Mehrdeutigkeit und die Verbreiterung der
+        Korrelationsspitzen.
+      </li>
+      <li>
+        Sie hält die Verstärkung in einem sicheren Bereich und vermeidet
+        Clipping in realistischen Szenarien.
+      </li>
+      <li>Sie nutzt die Abtastung mit 48 kHz korrekt aus.</li>
+      <li>
+        Sie priorisiert die Kohärenz zwischen den Kanälen und die Stabilität
+        gegenüber einer übermäßigen Verstärkung.
+      </li>
+    </ul>
+    <p>
+      Diese Entscheidung steht im Einklang mit den üblichen Praktiken bei
+      Korrelations-basierten eingebetteten DOA-Systemen.
+    </p>
+    <h2 id="6-anpassung-an-die-einschrankungen-der-bestehenden-schaltung">
+      6. Anpassung an die Einschränkungen der bestehenden Schaltung
+    </h2>
+    <p>Es ist wichtig hervorzuheben, dass:</p>
+    <ul>
+      <li>Die Lösung keine neuen Stufen oder Topologieänderungen einführt.</li>
+      <li>
+        Ausschließlich innerhalb der durch das bestehende Design vorgegebenen
+        Grenzen gearbeitet wurde.
+      </li>
+      <li>
+        Der gewählte Kompromiss die DOA-Leistung maximiert, ohne ein
+        Hardware-Redesign zu erfordern.
+      </li>
+    </ul>
+    <p>
+      Das resultierende analoge Front-End gilt als validiert, um mit der
+      Anpassung und Evaluierung des DOA-Algorithmus fortzufahren, wobei die
+      Gesamtleistung hauptsächlich von der digitalen Verarbeitung und der
+      akustischen Umgebung dominiert wird.
+    </p>
+    <h2 id="7-testergebnisse-experimentelle-validierung">
+      7. Testergebnisse (Experimentelle Validierung)
+    </h2>
+    <p>
+      Im Folgenden werden die Ergebnisse der Tests präsentiert, die nach der
+      Implementierung der Änderungen an den Filtern für jeden der 4 Kanäle des
+      Systems durchgeführt wurden. Diese Grafiken bestätigen den erzielten
+      Frequenzgang und die Kohärenz zwischen den Kanälen für die DOA-Anwendung.
+    </p>
+    <h3 id="kanal-1-test-01">Kanal 1 - Test 01</h3>
+    <p>
+      <img
+        alt="Frequenzgang Kanal 1"
+        src="./pictures/frequency_response_ch1_test01.svg"
+      />
+    </p>
+    <h3 id="kanal-2-test-01">Kanal 2 - Test 01</h3>
+    <p>
+      <img
+        alt="Frequenzgang Kanal 2"
+        src="./pictures/frequency_response_ch2_test01.svg"
+      />
+    </p>
+    <h3 id="kanal-3-test-01">Kanal 3 - Test 01</h3>
+    <p>
+      <img
+        alt="Frequenzgang Kanal 3"
+        src="./pictures/frequency_response_ch3_test01.svg"
+      />
+    </p>
+    <h3 id="kanal-4-test-01">Kanal 4 - Test 01</h3>
+    <p>
+      <img
+        alt="Frequenzgang Kanal 4"
+        src="./pictures/frequency_response_ch4_test01.svg"
+      />
+    </p>
+    <div class="footer"></div>
+    <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        renderMathInElement(document.body, {
+          delimiters: [
+            { left: "$$", right: "$$", display: true },
+            { left: "$", right: "$", display: false },
+          ],
+        });
+      });
+    </script>
+  </body>
+</html>

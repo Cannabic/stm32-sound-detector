@@ -13,7 +13,8 @@ Este grupo de comandos controla los dos canales del DAC del STM32G473 para gener
 ### <a id="indice-1"></a> [1. Comandos Disponibles](#sec-1)
 <a id="indice-1-1"></a> [1.1 SetSignal (Configuración Base)](#sec-1-1)<br>
 <a id="indice-1-2"></a> [1.2 AddSignal (Composición Aditiva)](#sec-1-2)<br>
-<a id="indice-1-3"></a> [1.3 SetOffset (Reset de Señal)](#sec-1-3)<br>
+<a id="indice-1-3"></a> [1.3 Set2Signals (Configuración Dual)](#sec-1-3)<br>
+<a id="indice-1-4"></a> [1.4 SetOffset (Reset de Señal)](#sec-1-4)<br>
 
 ### <a id="indice-2"></a> [2. Respuesta del Microcontrolador](#sec-2)
 
@@ -51,22 +52,54 @@ Suma una nueva componente a la señal ya existente en el buffer. Útil para gene
 
 **Sintaxis:** `AddSignal:<CH>,<TYPE>,<AMP>,<FREQ_FACTOR>,<PHASE>,<SAMPLES>`
 
-| Parámetro       | Tipo      | Descripción                                                    |
-| :-------------- | :-------- | :------------------------------------------------------------- |
-| `<CH>`          | uint8     | Canal DAC (`1` o `2`).                                         |
-| `<TYPE>`        | uint8     | Tipo de onda (1=Seno, 2=Tri, 3=Sqr).                           |
-| `<AMP>`         | uint16    | Amplitud pico de la componente.                                |
-| `<FREQ_FACTOR>` | float/int | Factor multiplicativo de frecuencia (ej: `2.0` para el doble). |
-| `<PHASE>`       | int32     | Fase en **décimas de grado** (ej: `0`).                        |
-| `<SAMPLES>`     | uint32    | Resolución.                                                    |
+| Parámetro       | Tipo   | Descripción |
+| :-------------- | :----- | :---------- |
+| `<CH>`          | uint8  | Canal DAC (`1` o `2`). |
+| `<TYPE>`        | uint8  | Tipo de onda (1=Seno, 2=Tri, 3=Sqr). |
+| `<AMP>`         | uint16 | Amplitud pico de la componente. |
+| `<FREQ_FACTOR>` | int    | **Entero en la linea de comando** (texto que envias por serie): valor = **factor multiplicativo respecto a la frecuencia ya definida en el buffer** × **1000**. Ej.: doble de frecuencia → `2000` (el firmware divide entre 1000 y obtiene `2.0`). Medio → `500`. |
+| `<PHASE>`       | int32  | Fase en **décimas de grado** (ej.: `900` = 90,0°). |
+| `<SAMPLES>`     | uint32 | Resolución (muestras por ciclo). |
 
-**`Posible Inconsistencia Detectada`**
-En el código actual del micro (`signal_commands.c`), `AddSignal` espera que el factor de frecuencia y la fase se envíen como **enteros escalados** (factor x1000 y fase x10). Sin embargo, el Dashboard de Python envía estos valores como strings con decimales (ej: `2.000` y `90.00`). Esto puede causar que el micro interprete valores mucho menores de lo esperado.
+**Protocolo (Sensor13, `signal_commands.c`):** el token `<FREQ_FACTOR>` se parsea con **entero ASCII sin decimales** (`strtol` hasta fin de cadena). No usar `2.0` en la trama: sería inválido o distinto de lo previsto. El eco `[ADD_SIGNAL]` muestra el factor ya convertido a float (p. ej. `2000` → `factor:2.000`).
+
+**Compatibilidad con host:** si una aplicación envía decimales como texto (`2.000`), el parser actual **no** los acepta; hay que enviar el entero `2000`. Las GUIs deben formatear el factor en este escalado.
+
+La misma regla aparece en la tabla **2.3** de `01_Protocolo_Comunicacion.md` (fila `AddSignal`), para quien consulte solo el resumen del protocolo.
 
 ---
 
 <a id="sec-1-3"></a>
-### **[1.3 SetOffset (Reset de Señal)](#indice-1-3)**
+### **[1.3 Set2Signals (Configuración Dual)](#indice-1-3)**
+
+Configura los dos canales DAC (CH1 y CH2) en un único comando. Es el comando recomendado para preparar escenarios de correlación y pruebas duales de forma consistente.
+
+**Sintaxis:** `Set2Signals:<TYPE1>,<AMP1>,<PHASE1>,<TYPE2>,<AMP2>,<PHASE2>,<FREQ>,<SAMPLES>`
+
+| Parámetro   | Tipo   | Descripción |
+| :---------- | :----- | :---------- |
+| `<TYPE1>`   | uint8  | Tipo de onda en CH1 (`1` seno, `2` triángulo, `3` cuadrada). |
+| `<AMP1>`    | uint16 | Amplitud pico de CH1. |
+| `<PHASE1>`  | int32  | Fase de CH1 en **décimas de grado** (`600` = 60.0°). |
+| `<TYPE2>`   | uint8  | Tipo de onda en CH2 (`1` seno, `2` triángulo, `3` cuadrada). |
+| `<AMP2>`    | uint16 | Amplitud pico de CH2. |
+| `<PHASE2>`  | int32  | Fase de CH2 en **décimas de grado** (`600` = 60.0°). |
+| `<FREQ>`    | uint32 | Frecuencia base en Hz, compartida por CH1 y CH2. |
+| `<SAMPLES>` | uint32 | Resolución (muestras por ciclo), compartida por CH1 y CH2. |
+
+**Ejemplo práctico (una tarjeta):**
+
+*   CH1 -> `TYPE=1`, `AMP=30`, `PHASE=0`
+*   CH2 -> `TYPE=1`, `AMP=28`, `PHASE=600`
+*   Frecuencia base compartida: `1000 Hz`, `SAMPLES=100`
+
+Trama:
+`Set2Signals:1,30,0,1,28,600,1000,100`
+
+---
+
+<a id="sec-1-4"></a>
+### **[1.4 SetOffset (Reset de Señal)](#indice-1-4)**
 
 Limpia el buffer y establece un valor DC constante (normalmente el punto medio 2048).
 
@@ -87,12 +120,13 @@ En éxito, el micro responde con un tag `[SET_SIGNAL]`, `[ADD_SIGNAL]` o `[SetOf
 
 *   **Amplitud Máxima**: El DAC es de 12 bits, pero el firmware parece limitar a `2047` para evitar saturación en señales aditivas.
 *   **Frecuencia Máxima**: Definida por la constante `MAX_SIGNAL_FREQ` en el firmware.
-*   **Memoria**: El número de muestras (`SAMPLES`) no debe exceder `MAX_NUM_SAMPLES` (normalmente 2048).
+*   **Memoria/Resolución**: En el estado actual del sistema, usar `SAMPLES` distinto de `100` puede introducir distorsión en la señal DAC. Para operación fiable, fijar `SAMPLES=100`.
+*   **Nota de implementación actual**: Aunque el firmware valida `SAMPLES` contra `MAX_NUM_SAMPLES`, la configuración estable de trabajo para generación y pruebas es `n=100`.
 
 ---
 *Nota: Este conjunto de comandos permite convertir el sensor en un generador de señales de laboratorio básico para pruebas de audio.*
 
 ---
 **METADATOS DEL DOCUMENTO**
-*   **Última actualización:** 25/04/2026
+*   **Última actualización:** 07/05/2026
 *   **Estado:** Formateado según metodología

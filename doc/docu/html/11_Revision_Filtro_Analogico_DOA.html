@@ -1,0 +1,122 @@
+
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <meta charset="UTF-8">
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
+        <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
+        <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js" onload="renderMathInElement(document.body);"></script>
+        <style>
+            body { font-family: 'Segoe UI', sans-serif; padding: 50px; line-height: 1.6; max-width: 900px; margin: auto; }
+            h1 { color: #2c3e50; border-bottom: 2px solid #3498db; }
+            h2 { color: #2980b9; margin-top: 30px; }
+            code { background: #f4f4f4; padding: 2px 5px; border-radius: 3px; }
+            img { max-width: 100%; border: 1px solid #ddd; display: block; margin: 20px auto; }
+            .footer { margin-top: 50px; font-size: 0.8em; color: #95a5a6; text-align: center; }
+        </style>
+    </head>
+    <body>
+        <h1 id="revision-y-correccion-del-filtro-analogico-en-la-aplicacion-doa">Revisión y corrección del filtro analógico en la aplicación DOA</h1>
+<h2 id="1-contexto-general">1. Contexto general</h2>
+<p>Durante el desarrollo del sistema de detección de dirección de llegada (DOA) basado en cuatro micrófonos analógicos, se identificaron comportamientos no satisfactorios en los resultados del algoritmo de estimación de dirección.
+Dado que el procesamiento digital y la metodología DOA ya estaban en una fase avanzada, se decidió revisar el front-end analógico, en particular el filtro/preamplificador asociado a cada micrófono.</p>
+<p>El objetivo de esta revisión fue verificar si la respuesta en frecuencia y la ganancia del circuito analógico eran coherentes con los requisitos reales de una aplicación DOA basada en TDOA (Time Difference of Arrival).</p>
+<h2 id="2-problemas-detectados-en-el-filtro-original">2. Problemas detectados en el filtro original</h2>
+<p>El análisis del filtro originalmente implementado reveló dos problemas principales:</p>
+<h3 id="21-ancho-de-banda-insuficiente-para-la-aplicacion-doa">2.1 Ancho de banda insuficiente para la aplicación DOA</h3>
+<p>El filtro original presentaba una respuesta en frecuencia tipo pasa-banda estrecha, con una banda útil centrada en torno a unos pocos cientos de hercios y un corte superior del orden de 1–2 kHz.</p>
+<p>Si bien este tipo de banda puede ser válida para aplicaciones de audio muy específicas (por ejemplo, voz filtrada), no es adecuada para un sistema DOA por correlación, donde:</p>
+<ul>
+<li>La resolución temporal depende directamente del ancho de banda efectivo.</li>
+<li>Una banda estrecha produce picos de correlación anchos y ambiguos.</li>
+<li>Se degrada la precisión angular, especialmente con separaciones entre micrófonos del orden de 10 cm.</li>
+</ul>
+<h3 id="22-incumplimiento-del-producto-gananciaancho-de-banda-gbw">2.2 Incumplimiento del producto ganancia–ancho de banda (GBW)</h3>
+<p>Además del problema de banda, se detectó que el filtro original pretendía obtener ganancias analógicas elevadas (≈50–60 dB) utilizando un amplificador operacional MAX4466, cuyo GBW es de aproximadamente 600 kHz.</p>
+<p>Esto implica una limitación fundamental:</p>
+<p>$$BW \approx \frac{GBW}{G}$$</p>
+<p>Por tanto:</p>
+<ul>
+<li>A 60 dB (G≈1000) → BW ≈ 600 Hz</li>
+<li>A 50 dB (G≈316) → BW ≈ 2 kHz</li>
+</ul>
+<p>En la práctica, el circuito no podía físicamente alcanzar la banda deseada, aunque los valores RC parecieran indicarlo. El polo superior real quedaba dominado por el propio amplificador operacional.</p>
+<h2 id="3-analisis-del-sistema-y-redefinicion-de-objetivos">3. Análisis del sistema y redefinición de objetivos</h2>
+<p>Tras analizar el sistema completo (geometría del array, micrófonos, Fs del ADC y algoritmo DOA), se establecieron las siguientes conclusiones clave:</p>
+<ul>
+<li>El sistema utiliza 4 micrófonos dispuestos en cruz, separados 90° y con una distancia entre micrófonos de aproximadamente 10 cm.</li>
+<li>El muestreo se realiza a Fs = 48 kHz.</li>
+<li>El algoritmo DOA se basa en estimación de retardos temporales (TDOA) mediante correlación.</li>
+</ul>
+<p>En este contexto:</p>
+<ul>
+<li>La banda útil es un factor crítico para la precisión DOA.</li>
+<li>La ganancia analógica extrema no es prioritaria, siempre que el ADC disponga de SNR suficiente.</li>
+<li>Es preferible priorizar ancho de banda frente a ganancia, dentro de las limitaciones del circuito existente.</li>
+</ul>
+<h2 id="4-solucion-adoptada">4. Solución adoptada</h2>
+<p>Dado que el hardware ya estaba fabricado y no era viable añadir nuevas etapas de amplificación, la solución se ajustó a las posibilidades reales del circuito existente.</p>
+<h3 id="41-redefinicion-de-la-respuesta-en-frecuencia">4.1 Redefinición de la respuesta en frecuencia</h3>
+<p>Se rediseñaron los valores de los componentes RC que definen el filtro pasa-banda para cumplir los siguientes objetivos:</p>
+<ul>
+<li>Banda útil lo más amplia posible para audio.</li>
+<li>Ganancia compatible con el GBW del MAX4466.</li>
+<li>Evitar saturación y distorsión en condiciones de SPL moderadas.</li>
+</ul>
+<p>Los valores finales adoptados son los siguientes (por canal):</p>
+<ul>
+<li><strong>R1</strong> = 8.2 kΩ</li>
+<li><strong>C1</strong> = 1 µF → polo inferior ≈ 20–25 Hz</li>
+<li><strong>R2</strong> = 274 kΩ</li>
+<li><strong>C2</strong> = 22 pF → polo RC superior ≈ 25–30 kHz (ideal)</li>
+</ul>
+<p>La ganancia en banda media queda aproximadamente en:</p>
+<p>$$G \approx 1 + \frac{R_2}{R_1} \approx 34 (\approx 30–31 \text{ dB})$$</p>
+<h3 id="42-reserva-en-el-polo-superior">4.2 Reserva en el polo superior</h3>
+<p>Tal como se recomendó durante el análisis, el polo RC superior del filtro se situó por encima de la banda objetivo, de forma que:</p>
+<ul>
+<li>El límite real de ancho de banda lo imponga el producto ganancia–ancho de banda del amplificador.</li>
+<li>Se eviten recortes adicionales debidos al propio filtro RC.</li>
+<li>Se garantice una respuesta lo más plana posible dentro de la banda útil.</li>
+</ul>
+<p>Las medidas experimentales muestran una banda efectiva de aproximadamente 20 Hz – 17/18 kHz, coherente con el GBW del MAX4466 y la ganancia seleccionada.</p>
+<h2 id="5-justificacion-de-la-solucion-para-la-aplicacion-doa">5. Justificación de la solución para la aplicación DOA</h2>
+<p>La solución adoptada es adecuada para la aplicación DOA por las siguientes razones:</p>
+<ul>
+<li>Incrementa significativamente el ancho de banda útil, mejorando la resolución temporal del algoritmo TDOA.</li>
+<li>Reduce la ambigüedad y el ensanchamiento del pico de correlación.</li>
+<li>Mantiene la ganancia en un rango seguro, evitando clipping en escenarios realistas.</li>
+<li>Aprovecha correctamente el muestreo a 48 kHz.</li>
+<li>Prioriza coherencia entre canales y estabilidad frente a ganancia excesiva.</li>
+</ul>
+<p>Esta decisión está alineada con las prácticas habituales en sistemas DOA embebidos basados en correlación.</p>
+<h2 id="6-ajuste-a-las-limitaciones-del-circuito-existente">6. Ajuste a las limitaciones del circuito existente</h2>
+<p>Es importante destacar que:</p>
+<ul>
+<li>La solución no introduce nuevas etapas, ni cambios de topología.</li>
+<li>Se ha trabajado exclusivamente dentro de las limitaciones impuestas por el diseño existente.</li>
+<li>El compromiso adoptado maximiza el rendimiento DOA sin requerir rediseño del hardware.</li>
+</ul>
+<p>El front-end analógico resultante se considera validado para continuar con el ajuste y evaluación del algoritmo DOA, quedando el rendimiento global dominado principalmente por el procesamiento digital y el entorno acústico.</p>
+<h2 id="7-resultados-de-las-pruebas-validacion-experimental">7. Resultados de las pruebas (Validación Experimental)</h2>
+<p>A continuación se presentan los resultados de las pruebas realizadas tras la implementación de los cambios en los filtros para cada uno de los 4 canales del sistema. Estas gráficas confirman la respuesta en frecuencia obtenida y la coherencia entre los canales para la aplicación DOA.</p>
+<h3 id="canal-1-test-01">Canal 1 - Test 01</h3>
+<p><img alt="Respuesta en Frecuencia Canal 1" src="./pictures/frequency_response_ch1_test01.svg" /></p>
+<h3 id="canal-2-test-01">Canal 2 - Test 01</h3>
+<p><img alt="Respuesta en Frecuencia Canal 2" src="./pictures/frequency_response_ch2_test01.svg" /></p>
+<h3 id="canal-3-test-01">Canal 3 - Test 01</h3>
+<p><img alt="Respuesta en Frecuencia Canal 3" src="./pictures/frequency_response_ch3_test01.svg" /></p>
+<h3 id="canal-4-test-01">Canal 4 - Test 01</h3>
+<p><img alt="Respuesta en Frecuencia Canal 4" src="./pictures/frequency_response_ch4_test01.svg" /></p>
+        <div class="footer">Generado automáticamente desde d:\OneDrive\trabajo\09. STMicroelectronics\STM32Cube_FW_G4_V1.6.0\Projects\STM32G473-SENSOR\doc\specs\11_Revision_Filtro_Analogico_DOA.md</div>
+        <script>
+            document.addEventListener("DOMContentLoaded", function() {
+                renderMathInElement(document.body, { delimiters: [
+                    {left: "$$", right: "$$", display: true},
+                    {left: "$", right: "$", display: false}
+                ]});
+            });
+        </script>
+    </body>
+    </html>
+    

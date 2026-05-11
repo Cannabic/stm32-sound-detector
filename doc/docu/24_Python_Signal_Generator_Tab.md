@@ -42,7 +42,7 @@ El generador permite definir formas de onda complejas mediante superposición de
 | Acción | Comando ASCII | Descripción |
 | :--- | :--- | :--- |
 | **Set Signal** | `SetSignal:CH,TYPE,AMP,FREQ,PHASE,RES` | Sobrescribe el buffer del DAC con una nueva señal base. |
-| **Add Signal** | `AddSignal:CH,TYPE,AMP,FACTOR,PHASE,RES` | Suma una nueva componente a la señal ya existente en el buffer. Permite crear señales multi-tono. |
+| **Add Signal** | `AddSignal:CH,TYPE,AMP,FACTOR,PHASE,RES` | Suma una componente al buffer. `FACTOR` = factor lógico × **1000** en la línea ASCII (ej. ×2 → `2000`). Ver [03](./03_Comandos_Generacion_Señal.md) y §2.3. |
 | **Reset Signal** | `SetOffset:CH,RES` | Limpia el buffer devolviendo la salida a un nivel de DC constante (Vref/2). |
 
 <a id="sec-2-2"></a>

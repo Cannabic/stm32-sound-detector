@@ -9,11 +9,11 @@
 ### <a id="indice-1"></a> [1. Estado actual de la pestaña DOA](#sec-1)
 <a id="indice-1-1"></a> [1.1 Versión actual: `tab_DOA_v3.py`](#sec-1-1)<br>
 
-### <a id="indice-2"></a> [2. Versiones históricas en `PySensor2/tabs`](#sec-2)
-<a id="indice-2-1"></a> [2.1 DOA 1D Base por Pares](#sec-2-1)<br>
+### <a id="indice-2"></a> [2. Evolución de versiones](#sec-2)
+<a id="indice-2-1"></a> [2.1 `tab_DOA_v1.py` — host, dos ejes y heading 2D](#sec-2-1)<br>
 <a id="indice-2-2"></a> [2.2 DOA 1D con Restricción Física](#sec-2-2)<br>
 <a id="indice-2-3"></a> [2.3 DOA 1D con Rechazo de Pico Plano](#sec-2-3)<br>
-<a id="indice-2-4"></a> [2.4 `tab_DOA4.py`](#sec-2-4)<br>
+<a id="indice-2-4"></a> [2.4 `tab_DOA_v4.py`](#sec-2-4)<br>
 <a id="indice-2-5"></a> [2.5 `tab_DOA5.py`](#sec-2-5)<br>
 <a id="indice-2-6"></a> [2.6 `tab_DOA6.py`](#sec-2-6)<br>
 <a id="indice-2-7"></a> [2.7 `tab_DOA7.py`](#sec-2-7)<br>
@@ -34,261 +34,71 @@
 Pendiente de completar.
 
 <a id="sec-2"></a>
-## **[2. Versiones históricas en `PySensor2/tabs`](#indice-2)**
+## **[2. Evolución de versiones](#indice-2)**
 
 <a id="sec-2-1"></a>
-### **[2.1 DOA 1D Base por Pares](#indice-2-1)**
+### **[2.1 `tab_DOA_v1.py` — host, dos ejes y heading 2D](#indice-2-1)**
 
-Archivo: [tab_DOA_v1.py](../../PySensor2/tabs/tab_DOA_v1.py)
+Archivo actual: [tab_DOA_v1.py](../../PySensor2/tabs/tab_DOA_v1.py)
 
-La primera versión de la pestaña DOA introduce un flujo operativo sencillo orientado a estimar un ángulo a partir de la correlación temporal entre dos canales ADC seleccionados por el usuario. En esta etapa, la pestaña no utiliza todavía un comando específico de localización acústica ni delega lógica de evento en firmware. En su lugar, reutiliza el comando `ADC_XCORR_STATS`, recibe bloques ADC crudos y realiza en Python todo el cálculo del retardo y del ángulo.
+Copia de respaldo del diseño anterior (selector de par único, una sola correlación, `ADC_XCORR_STATS`, filtro IIR): [tab_DOA_v1_backup.py](../../PySensor2/tabs/DOA/tab_DOA_v1_backup.py)
 
-Desde el punto de vista funcional, esta versión trabaja en modo **1D por par seleccionado**. El usuario puede elegir cualquiera de los seis pares posibles entre `CH1..CH4`, fijar la distancia `d` entre micrófonos y lanzar una adquisición periódica mediante `QTimer`. Cada vez que llega una trama completa, la pestaña extrae los buffers de los canales elegidos, los convierte a voltios y calcula la correlación cruzada clásica con `np.correlate`.
+A **mayo de 2026** esta pestaña dejó de ser un estimador 1D con selector de seis pares para alinearse con la **geometría base de TDOA v1** usada en `PySensor4` ([`doa.py`](../../PySensor4/commands/doa.py)) y con el guion documental de la [hoja 68](../../PySensor4/doc/68_PySensor4_TDOA_Incremental_Test_Plan.md) (baseline `lag → asin → heading`). El **núcleo matemático** sigue siendo el mismo que en el histórico: correlación cruzada en el host con AC implícito (resta de media), máximo global, refinamiento parabólico sub-muestra y conversión **θ = arcsin(x)** con **x = c·τ / (d·f_s)** (τ = retardo en muestras, *lag* refinado). Lo que cambia es el **contrato de trama**, la **geometría fija de pares** y la **presentación** de resultados.
 
-Sobre esa correlación, la pestaña obtiene primero un **lag entero** y después aplica un **refinamiento parabólico sub-sample** para mejorar la resolución temporal. A partir del retardo refinado, convierte el TDOA en un ángulo usando la relación geométrica básica del problema. Si el resultado cae fuera del rango físicamente posible, la medida se marca como inválida. Si es válida, se aplica un pequeño filtro IIR para suavizar la lectura mostrada en pantalla.
+#### Comando y trama
 
-La operativa de esta primera versión está claramente enfocada a una fase inicial de experimentación. Además, el botón `Clear console` no solo vacía la consola: también detiene la adquisición si estaba activa, reinicia `theta_filt`, limpia el buffer serie pendiente y devuelve el estado visual de la pestaña a `Ready`, aunque no re-habilita explícitamente el selector de par.
+- La pestaña envía periódicamente **`ADC_XCORR_RMS_STATS`** (misma familia de frame que el comando homónimo en firmware Sensor13: bloques `ADC1`…`ADC4`, tokens `RMS1=`…`RMS4=` en **cuentas ADC**, luego bloques `XCORR..` del micro, etc.).
+- Se parsean `fs=`, los cuatro bloques ADC y los RMS; los RMS se escalan a **mV** con el factor **3,3/4095** (V por cuenta ADC), igual que en `doa.py`.
+- El retardo y los ángulos por eje se calculan **solo a partir de los bloques ADC** en Python (no se usan los lags `XCORR` del firmware para la estimación mostrada).
 
-- no hay todavía fusión 2D entre ejes ortogonales,
-- no existe gating por PSR ni rechazo de picos dudosos,
-- no se usa GCC-PHAT,
-- no hay detección de evento acústico en firmware.
+#### Geometría: dos ejes fijos y heading 2D
 
-En consecuencia, el alcance algorítmico de `tab_DOA_v1.py` es el de un **estimador DOA básico por pares**, útil para validar geometría, signo del retardo, conversión a ángulo y comportamiento general del pipeline TDOA antes de introducir filtros de calidad y estimación bidimensional.
+- **Eje X:** pares **CH1–CH3** (`estimate_lag_angle_from_adc` sobre `adc[1]` y `adc[3]`).
+- **Eje Y:** pares **CH2–CH4** (`adc[2]` y `adc[4]`).
+- Para cada eje se obtienen `lag_ref` (muestras, fraccionario), los ángulos **θx** / **θy** cuando **|x| ≤ 1**, y el argumento geométrico **x** antes del `asin` (`x_geom` en código).
+- **Heading v1:** igual que en `doa.py`, **heading = atan2(x_y, x_x)** aplicado a los **argumentos geométricos** *x* de cada eje (los mismos que entran en `asin`), no a los ángulos θ en grados. Si **x_x² + x_y² > 1**, el heading se marca como no aplicable (`n/a (x^2 + y^2 > 1)`).
 
-#### Pipeline operativo y matemático de `tab_DOA_v1.py`
+#### Interfaz
 
-La lógica interna de esta primera versión puede entenderse como una cadena secuencial de pasos simples, todos ejecutados en el host Python:
+- Controles: **Period (s)**, **d (m)**, **min RMS (mV)** (por defecto 20), log opcional, `Clear console`.
+- **No** hay selector de par: los pares están fijados como arriba.
+- La etiqueta principal muestra de forma compacta el **heading** y, si aplica, **θx** y **θy**.
+- **Umbral `min RMS`:** se usa para marcar internamente `low_rms` y registrarlo en el **log incremental a archivo** si está habilitado; **no** se imprime línea de calidad en la consola de la pestaña (diseño deliberado para una sola línea legible).
 
-1. **Envío del comando `ADC_XCORR_STATS`:** la pestaña no calcula nada en firmware; simplemente solicita de forma periódica una trama ADC mediante el mismo comando usado por la pestaña de correlación cruzada.
+#### Salida por consola (una línea por trama)
 
-   Implementación en código: [tab_DOA_v1.py:254](../../PySensor2/tabs/tab_DOA_v1.py#L254)
+Formato actual (un único `log` por frame):
 
-   <details>
-   <summary>Ver bloque de código</summary>
+```text
+RMS AC: CH1=484.1 mV CH2=490.2 mV CH3=490.8 mV CH4=487.2 mV | Pair X (1-3): lag=+6.993 samples | Pair Y (2-4): lag=-6.860 samples | Theta X (1-3): +28.67 deg | Theta Y (2-4): -28.07 deg | Heading v1 (atan2(y,x)): -44.45 deg
+```
 
-   ```python
-   self.recv_buf = ""
-   self.parent.serial_port.write(self._cmd.encode())
-   ```
-   </details><br>
+Referencias de implementación: ensamblado de la línea en [tab_DOA_v1.py:390](../../PySensor2/tabs/tab_DOA_v1.py#L390)–[tab_DOA_v1.py:422](../../PySensor2/tabs/tab_DOA_v1.py#L422); doble estimación en [tab_DOA_v1.py:379](../../PySensor2/tabs/tab_DOA_v1.py#L379)–[tab_DOA_v1.py:380](../../PySensor2/tabs/tab_DOA_v1.py#L380).
 
-2. **Recepción de la trama serie completa:** los fragmentos entrantes se acumulan en un buffer hasta detectar el cierre `END]`.
+#### Pipeline resumido (host)
 
-   Implementación en código: [tab_DOA_v1.py:260](../../PySensor2/tabs/tab_DOA_v1.py#L260)
+1. **Petición serie:** `write(self._cmd)` con `ADC_XCORR_RMS_STATS\n` — [tab_DOA_v1.py:303](../../PySensor2/tabs/tab_DOA_v1.py#L303)–[tab_DOA_v1.py:308](../../PySensor2/tabs/tab_DOA_v1.py#L308).
+2. **Ensamblado de trama** hasta `END]` — [tab_DOA_v1.py:310](../../PySensor2/tabs/tab_DOA_v1.py#L310)–[tab_DOA_v1.py:317](../../PySensor2/tabs/tab_DOA_v1.py#L317).
+3. **Tokenización, `fs`, bloques ADC, RMS** — [tab_DOA_v1.py:322](../../PySensor2/tabs/tab_DOA_v1.py#L322)–[tab_DOA_v1.py:362](../../PySensor2/tabs/tab_DOA_v1.py#L362).
+4. **Por cada eje:** voltios desde cuentas, `np.correlate` en modo `full`, argmax, parábola, `lag_to_angle_and_x` — función [estimate_lag_angle_from_adc](../../PySensor2/tabs/tab_DOA_v1.py#L71)–[tab_DOA_v1.py:98](../../PySensor2/tabs/tab_DOA_v1.py#L98).
+5. **Heading** y una línea de texto unificada; log a disco opcional con `low_rms` — [tab_DOA_v1.py:401](../../PySensor2/tabs/tab_DOA_v1.py#L401)–[tab_DOA_v1.py:425](../../PySensor2/tabs/tab_DOA_v1.py#L425).
 
-   <details>
-   <summary>Ver bloque de código</summary>
+#### Lo que esta versión no incluye (frente a v2–v4)
 
-   ```python
-   self.recv_buf += chunk
-   if "END]" in self.recv_buf:
-   ```
-   </details><br>
+Siguen **fuera** de `tab_DOA_v1.py` las capas “avanzadas” de otras pestañas: ventana `maxlag` física/firmware, `min_std`, `peak_flat_ratio`, PSR, rechazo de pico en borde, GCC-PHAT, etc. La v1 se mantiene como **referencia de correlación clásica + refinamiento parabólico + geometría dual alineada con PySensor4**, con consola mínima.
 
-3. **Tokenización y extracción de campos:** el parser separa la trama por comas, localiza `fs=` si está presente y busca los bloques `ADC1`, `ADC2`, `ADC3` y `ADC4`.
+#### Resumen
 
-   Implementación en código: [tab_DOA_v1.py:278](../../PySensor2/tabs/tab_DOA_v1.py#L278) y [tab_DOA_v1.py:311](../../PySensor2/tabs/tab_DOA_v1.py#L311)
-
-   <details>
-   <summary>Ver bloque de código</summary>
-
-   ```python
-   tokens = [t.strip() for t in raw.split(",") if t.strip()]
-   adc = {1: extract_block("ADC1"), 2: extract_block("ADC2"), 3: extract_block("ADC3"), 4: extract_block("ADC4")}
-   ```
-   </details><br>
-
-4. **Selección del par activo:** a partir del control `Pair`, la pestaña decide qué dos canales usar en ese ciclo, por ejemplo `CH1-CH2` o `CH2-CH4`.
-
-   Implementación en código: [tab_DOA_v1.py:321](../../PySensor2/tabs/tab_DOA_v1.py#L321)
-
-   <details>
-   <summary>Ver bloque de código</summary>
-
-   ```python
-   pair_name, (ch_a, ch_b) = self._pairs[self.pair_combo.currentIndex()]
-   adc_a = adc.get(ch_a, [])
-   ```
-   </details><br>
-
-5. **Conversión ADC a voltios:** cada muestra cruda se transforma con la relación:
-
-   $$V[n] = \text{ADC}[n] \cdot \frac{3.3}{4095}$$
-
-   Implementación en código: [tab_DOA_v1.py:332](../../PySensor2/tabs/tab_DOA_v1.py#L332)
-
-   <details>
-   <summary>Ver bloque de código</summary>
-
-   ```python
-   s1 = np.array(adc_a, dtype=np.float64) * 3.3 / 4095.0
-   s2 = np.array(adc_b, dtype=np.float64) * 3.3 / 4095.0
-   ```
-   </details><br>
-
-6. **Alineación de buffers:** si ambos canales no tienen exactamente la misma longitud útil, se recortan al tamaño mínimo común.
-
-7. **Eliminación implícita de continua dentro de la correlación:** antes de correlacionar, a cada señal se le resta su media:
-
-   $$x_1[n] = s_1[n] - \mu_1, \qquad x_2[n] = s_2[n] - \mu_2$$
-
-8. **Correlación cruzada clásica:** la estimación principal del retardo se obtiene con:
-
-   $$R_{12}[k] = \sum_n x_1[n] \, x_2[n-k]$$
-
-   En la implementación esto se materializa mediante `np.correlate(..., mode="full")`, lo que produce una secuencia de retardos desde `-(N-1)` hasta `+(N-1)`.
-
-   Implementación en código: [tab_DOA_v1.py:342](../../PySensor2/tabs/tab_DOA_v1.py#L342)
-
-   <details>
-   <summary>Ver bloque de código</summary>
-
-   ```python
-   corr = np.correlate(s1 - s1.mean(), s2 - s2.mean(), mode="full")
-   lags = np.arange(-N + 1, N)
-   ```
-   </details><br>
-
-9. **Detección del lag entero:** se localiza el índice del máximo de la correlación y se convierte al retardo entero en muestras:
-
-   $$k_{\max} = \arg\max_k R_{12}[k]$$
-
-   Implementación en código: [tab_DOA_v1.py:348](../../PySensor2/tabs/tab_DOA_v1.py#L348)
-
-   <details>
-   <summary>Ver bloque de código</summary>
-
-   ```python
-   k_max = int(np.argmax(corr))
-   lag_int = int(lags[k_max])
-   ```
-   </details><br>
-
-10. **Refinamiento sub-sample parabólico:** usando el máximo y sus dos vecinos inmediatos, se ajusta una parábola local para obtener un retardo fraccional más fino:
-
-    $$\Delta = \frac{1}{2}\frac{R[k-1]-R[k+1]}{R[k-1]-2R[k]+R[k+1]}$$
-
-    y el retardo refinado queda como:
-
-    $$\tau_{\text{ref}} = \tau_{\text{int}} + \Delta$$
-
-    Implementación en código: [tab_DOA_v1.py:28](../../PySensor2/tabs/tab_DOA_v1.py#L28) y [tab_DOA_v1.py:354](../../PySensor2/tabs/tab_DOA_v1.py#L354)
-
-    <details>
-    <summary>Ver bloque de código</summary>
-
-    ```python
-    delta = 0.5 * (Rm1 - Rp1) / denom
-    lag_ref = float(lag_int + (k_ref - k_max))
-    ```
-    </details><br>
-
-11. **Conversión a TDOA físico:** el retardo en muestras puede interpretarse también como una diferencia temporal de llegada:
-
-    $$\mathrm{TDOA} = \frac{\tau_{\text{ref}}}{f_s}$$
-
-    Implementación en código: [tab_DOA_v1.py:379](../../PySensor2/tabs/tab_DOA_v1.py#L379)
-
-    <details>
-    <summary>Ver bloque de código</summary>
-
-    ```python
-    f"TDOA={lag_ref / self.fs * 1e6:+.2f} us "
-    ```
-    </details><br>
-
-12. **Conversión de retardo a ángulo:** la pestaña aplica el modelo geométrico 1D del array:
-
-    $$x = \frac{c \cdot \tau_{\text{ref}}}{d \cdot f_s}$$
-
-    $$\theta = \arcsin(x)$$
-
-    donde `c` es la velocidad del sonido, `d` la separación entre micrófonos y `f_s` la frecuencia de muestreo. Si `|x| > 1`, el resultado se considera físicamente inválido.
-
-    Implementación en código: [tab_DOA_v1.py:43](../../PySensor2/tabs/tab_DOA_v1.py#L43) y [tab_DOA_v1.py:357](../../PySensor2/tabs/tab_DOA_v1.py#L357)
-
-    <details>
-    <summary>Ver bloque de código</summary>
-
-    ```python
-    x = (c * lag) / (d * fs)
-    angle = lag_to_angle(lag_ref, self.fs, self.d, self.c)
-    ```
-    </details><br>
-
-13. **Filtrado temporal de salida:** si el ángulo es válido, se suaviza con un filtro IIR de primer orden:
-
-    $$\theta_{f}[n] = (1-\alpha)\,\theta_{f}[n-1] + \alpha\,\theta[n]$$
-
-    con `alpha = 0.1` en esta versión.
-
-    Implementación en código: [tab_DOA_v1.py:362](../../PySensor2/tabs/tab_DOA_v1.py#L362)
-
-    <details>
-    <summary>Ver bloque de código</summary>
-
-    ```python
-    if self.theta_filt is None:
-    self.theta_filt = angle
-    else:
-    self.theta_filt = (1 - self.alpha) * self.theta_filt + self.alpha * angle
-    ```
-    </details><br>
-
-14. **Presentación en consola y UI:** finalmente, la pestaña muestra `fs`, `d`, `lag_int`, `lag_ref`, `TDOA`, `angle` y `angle_filt` en consola, y actualiza la etiqueta visual del ángulo.
-
-    Implementación en código: [tab_DOA_v1.py:371](../../PySensor2/tabs/tab_DOA_v1.py#L371) y [tab_DOA_v1.py:376](../../PySensor2/tabs/tab_DOA_v1.py#L376)
-
-    <details>
-    <summary>Ver bloque de código</summary>
-
-    ```python
-    if self.theta_filt is not None:
-    self.angle_label.setText(f"Angle: {self.theta_filt:+.2f}°")
-    self.log(f"[DOA {pair_name}] ...")
-    ```
-    </details><br>
-
-    Ejemplo real de salida en consola:
-
-    <details>
-    <summary>Ver ejemplo de salida</summary>
-
-    ```text
-    [DOA CH3 - CH4] fs=48000.0 Hz d=0.1000 m lag_int=-3 lag_ref=-3.381 TDOA=-70.43 us angle_filt=-9.51 deg angle=-13.98 deg
-    ```
-    </details><br>
-
-#### Alcance real de esta primera versión
-
-Aunque el comando usado se llama `ADC_XCORR_STATS`, en esta pestaña la información verdaderamente explotada son sobre todo los bloques ADC y, de forma secundaria, la frecuencia de muestreo. El núcleo matemático relevante no depende todavía de métricas de calidad ni de lógica de decisión avanzada, sino únicamente de la secuencia básica:
-
-**adquisición -> selección de par -> correlación -> refino sub-sample -> conversión geométrica -> suavizado temporal**.
-
-Precisamente por eso esta versión resulta valiosa como punto de partida histórico: es la forma más directa y transparente del algoritmo DOA dentro del proyecto, y permite entender con claridad qué partes son puramente geométricas, qué partes son de procesado temporal y qué mejoras irán apareciendo después en versiones posteriores.
-
-#### Resumen final de `tab_DOA_v1.py`
-
-Como síntesis, esta primera versión puede entenderse como un **prototipo funcional de DOA en 1D**, centrado en demostrar que el sistema ya era capaz de recorrer el camino completo desde la captura ADC hasta la obtención de un ángulo interpretable por el usuario. Su valor principal no está todavía en la robustez, sino en la claridad del pipeline y en la trazabilidad del cálculo.
-
-Las ideas más importantes que deja establecidas esta versión son:
-- el cálculo angular se realiza completamente en Python, sin modificar el firmware;
-- la pestaña trabaja sobre pares de micrófonos seleccionables, uno por uno;
-- la estimación se basa en correlación cruzada clásica más refinamiento sub-sample parabólico;
-- el resultado final ya incorpora una conversión geométrica a ángulo y un primer suavizado temporal;
-- la arquitectura queda preparada para evolucionar después hacia filtros de calidad, correlación más robusta y fusión bidimensional.
-
-En otras palabras, `tab_DOA_v1.py` no representa todavía una solución madura de localización acústica, pero sí establece el esqueleto matemático y operativo sobre el que se construirán todas las versiones posteriores de la pestaña DOA.
+`tab_DOA_v1.py` es la pestaña **base** con **dos correlaciones en host** (1–3 y 2–4), **RMS AC** coherentes con firmware/`doa.py`, **heading 2D** con la misma definición que el CLI, y **salida compacta en una línea**. El backup en `tabs/DOA/` conserva el comportamiento histórico 1D con selector de par para comparaciones o recuperación.
 
 <a id="sec-2-2"></a>
 ### **[2.2 DOA 1D con Restricción Física](#indice-2-2)**
 
 Archivo: [tab_DOA_v2.py](../../PySensor2/tabs/tab_DOA_v2.py)
 
-La segunda versión no reemplaza el planteamiento de `DOA 1D Base por Pares`, sino que lo conserva casi intacto y le añade una primera capa de robustez física. Por eso conviene leerla como una evolución incremental de la versión 1, no como un algoritmo completamente nuevo.
+La segunda versión conserva el planteamiento **1D con selector de pares** (el mismo tipo de flujo que tenía la **v1 histórica**, hoy conservada en [tab_DOA_v1_backup.py](../../PySensor2/tabs/DOA/tab_DOA_v1_backup.py)) y le añade una primera capa de robustez física. La **v1 actual** descrita en [§2.1](#sec-2-1) es un desarrollo paralelo (dos ejes fijos, otra trama); para comparar “v1 antigua ↔ v2” conviene usar el backup.
 
-La operativa general sigue siendo la misma: la pestaña trabaja con `ADC_XCORR_STATS`, mantiene el selector de pares, calcula la correlación clásica en Python, refina el lag por interpolación parabólica, convierte el retardo a ángulo y aplica un filtro IIR temporal. Todo ese esqueleto ya quedó establecido en la sección 2.1 y aquí no cambia de forma sustancial.
+La operativa de **v2** sigue siendo: `ADC_XCORR_STATS`, selector de pares, correlación clásica en Python, refinamiento parabólico, conversión a ángulo y filtro IIR temporal.
 
 Además, esta versión introduce un detalle práctico de interfaz que no estaba en la anterior: al iniciar la adquisición se deshabilita también el botón `Clear console`, y vuelve a habilitarse al detener o limpiar la pestaña. Con ello se evita resetear el estimador en mitad de una lectura activa.
 
@@ -304,7 +114,7 @@ Estas incorporaciones hacen que el algoritmo deje de aceptar cualquier máximo d
 
 #### Cambios matemáticos respecto a la versión 1
 
-El cambio conceptual más importante aparece en la definición del rango de búsqueda del lag. Frente a la versión 1, donde el máximo se buscaba en toda la correlación, aquí se impone una ventana física:
+El cambio conceptual más importante aparece en la definición del rango de búsqueda del lag. Frente al **modelo 1D sin ventana** (v1 histórica / backup o, en la v1 actual, correlación completa sin `maxlag` físico), aquí se impone una ventana física:
 
 $$\text{maxlag}_{phys} = \left\lfloor \frac{d}{c} f_s \right\rfloor$$
 
@@ -389,20 +199,20 @@ En ese sentido, esta versión representa la transición entre un prototipo funci
 
 #### 2.2.1 Diferencias entre v1 y v2
 
-La diferencia funcional principal entre `tab_DOA_v1.py` y `tab_DOA_v2.py` es que la versión 2 añade dos restricciones que no existían en la versión 1:
+Tras la actualización de **v1** (2026), ya no es cierto que ambas pestañas compartan “el mismo esqueleto” al pie de la letra: **v1** usa `ADC_XCORR_RMS_STATS`, **dos** correlaciones fijas (1–3 y 2–4), RMS en trama, heading 2D y una sola línea de consola; **v2** sigue el modelo **1D por par seleccionado** con `ADC_XCORR_STATS`, ventana `maxlag` y `min_std`.
 
-- limita la búsqueda del pico de correlación a un rango físicamente válido usando `maxlag_phys` y, si llega desde firmware, `maxlag_fw`;
-- descarta capturas con señal demasiado débil mediante un umbral mínimo de desviación estándar (`min_std`).
+La diferencia funcional principal que **v2** añade frente a **v1** sigue siendo:
 
-Fuera de esa mejora funcional, ambas versiones comparten prácticamente el mismo esqueleto de código. Las diferencias que permanecen en la parte no común son estas:
+- limitar la búsqueda del pico de correlación a un rango físicamente válido usando `maxlag_phys` y, si llega desde firmware, `maxlag_fw`;
+- descartar capturas con señal demasiado débil mediante un umbral mínimo de desviación estándar (`min_std`).
 
-- la versión 2 parsea y utiliza el token `maxlag=` recibido en la trama, mientras que la versión 1 no lo necesita;
-- la versión 2 incorpora atributos adicionales como `self.maxlag_fw` y `self.min_std`;
-- la versión 2 aplica un gating previo de calidad con `np.std(s1)` y `np.std(s2)` antes de aceptar la captura;
-- la versión 2 calcula variables adicionales como `center`, `maxlag_phys`, `maxlag`, `i0`, `i1` y `corr_win`;
-- la versión 2 busca el máximo sobre `corr_win`, mientras que la versión 1 lo hace sobre la correlación completa `corr`;
-- el log normal en consola de la versión 2 incluye `maxlag=...`, mientras que la versión 1 no lo muestra;
-- la cabecera del log de la versión 2 añade también `min_std` y `maxlag_fw`.
+Otras diferencias notables entre el **v1 actual** y **v2**:
+
+- **Comando / trama:** v1 `ADC_XCORR_RMS_STATS` (+ RMS); v2 `ADC_XCORR_STATS` (sin RMS en el flujo descrito de v2).
+- **Pares:** v1 fijos 1–3 y 2–4; v2 selector de pares en la UI.
+- **Salida:** v1 una línea compacta con RMS, dos lags, dos ángulos de eje (θ) y heading; v2 línea tipo `[DOA CHa-CHb]` con `maxlag`, etc.
+- **v2** parsea `maxlag=`, usa `corr_win`, `center`, clip implícito en la ventana; **v1** busca el máximo en la correlación **completa** (sin recorte físico).
+- **v2** deshabilita `Clear console` durante la lectura (comportamiento de interfaz); **v1** también deshabilita controles al iniciar, pero la lista de controles incluye `min RMS` en lugar del combo de par.
 
 <a id="sec-2-3"></a>
 ### **[2.3 DOA 1D con Rechazo de Pico Plano](#indice-2-3)**
@@ -411,16 +221,14 @@ Archivo: [tab_DOA_v3.py](../../PySensor2/tabs/tab_DOA_v3.py)
 
 La tercera versión mantiene intacta la base introducida en `DOA 1D con Restricción Física`, pero añade una mejora importante en la validación de la correlación: ya no basta con que el máximo esté dentro de una ventana físicamente plausible, sino que además debe presentar una forma suficientemente marcada frente a sus vecinos inmediatos. En otras palabras, esta versión introduce el primer **criterio local de calidad del pico** activamente integrado en la decisión del algoritmo.
 
-La estructura general de la pestaña sigue siendo la misma que en la versión 2: selector de pares, comando `ADC_XCORR_STATS`, limitación física por `maxlag`, correlación clásica, refinamiento sub-sample, conversión a ángulo y filtrado IIR. Por tanto, esta sección debe leerse como un complemento incremental sobre la 2.2, no como una reexplicación del pipeline completo.
-
-Además, esta versión conserva el comportamiento de UI introducido en la anterior: durante la adquisición también queda deshabilitado `Clear console`, y el reset sigue siendo completo cuando el usuario limpia la pestaña.
+La estructura general del algoritmo sigue siendo la misma que en la versión 2: limitación física por `maxlag`, correlación clásica, refinamiento sub-sample, conversión a ángulo y filtrado IIR. Por tanto, esta sección debe leerse como un complemento incremental sobre la 2.2, no como una reexplicación del pipeline completo.
 
 #### Qué aporta realmente `tab_DOA_v3.py`
 
 Las novedades relevantes de esta versión son estas:
 - se introduce el parámetro `peak_flat_ratio` como umbral de calidad local del pico;
 - se compara el valor del pico con la media de sus dos vecinos inmediatos;
-- si el pico es demasiado plano, la estimación se descarta antes del refinamiento final;
+- si el pico es demasiado plano, se emite advertencia diagnóstica y la estimación continúa (modo actual para pruebas con senoidales periódicas);
 - el lag refinado se recorta explícitamente con `np.clip` al rango físico permitido;
 - el filtro IIR se vuelve algo más reactivo al pasar `alpha` de `0.1` a `0.2`.
 
@@ -436,9 +244,9 @@ A continuación exige que el pico supere esa referencia local por un factor mín
 
 $$peak \ge \text{peak\_flat\_ratio} \cdot side$$
 
-Si esta condición no se cumple, la medida se descarta. El objetivo no es medir energía global ni SNR, sino detectar si el máximo encontrado es realmente discriminativo o si forma parte de una cresta demasiado plana.
+Si esta condición no se cumple, en el ajuste actual se registra una advertencia y se continúa el cálculo para no bloquear ensayos sintéticos con señales periódicas. El objetivo sigue siendo detectar si el máximo encontrado es realmente discriminativo o si forma parte de una cresta demasiado plana.
 
-Implementación en código: [tab_DOA_v3.py:328](../../PySensor2/tabs/tab_DOA_v3.py#L328)
+Implementación en código: [tab_DOA_v3.py:414](../../PySensor2/tabs/tab_DOA_v3.py#L414)
 
 <details>
 <summary>Ver bloque de código</summary>
@@ -446,24 +254,33 @@ Implementación en código: [tab_DOA_v3.py:328](../../PySensor2/tabs/tab_DOA_v3.
 ```python
 peak = corr_win[k_local]
 flat_ok = True
+peak_side_ratio = None
+side = None
 if 1 <= k_local < len(corr_win) - 1:
   side = 0.5 * (corr_win[k_local - 1] + corr_win[k_local + 1])
-  if side != 0 and peak < self.peak_flat_ratio * side:
+  if side > 0:
+    peak_side_ratio = peak / side
+  if side > 0 and peak < self.peak_flat_ratio * side:
     flat_ok = False
 ```
 </details><br>
 
-Y la invalidación explícita del frame ocurre aquí:
+Y el manejo operativo del criterio se realiza aquí:
 
-Implementación en código: [tab_DOA_v3.py:335](../../PySensor2/tabs/tab_DOA_v3.py#L335)
+Implementación en código: [tab_DOA_v3.py:432](../../PySensor2/tabs/tab_DOA_v3.py#L432)
 
 <details>
 <summary>Ver bloque de código</summary>
 
 ```python
+if peak_side_ratio is not None and side is not None:
+  self.log(
+    f"[DOA DEBUG] peak={peak:.6g} side={side:.6g} "
+    f"peak/side={peak_side_ratio:.4f} threshold={self.peak_flat_ratio:.4f}"
+  )
+
 if not flat_ok:
-  self.log("[DOA] Flat correlation peak -> skip")
-  return
+  self.log("[DOA] Flat correlation peak -> warning (continuing)")
 ```
 </details><br>
 
@@ -475,7 +292,7 @@ Además del nuevo gating del pico, aparecen dos ajustes secundarios pero relevan
 
    Una vez calculado el refinamiento parabólico, el retardo fraccional se satura explícitamente a `[-maxlag, +maxlag]`. Esto evita que la interpolación sub-sample empuje el valor final fuera del rango físicamente admitido.
 
-   Implementación en código: [tab_DOA_v3.py:339](../../PySensor2/tabs/tab_DOA_v3.py#L339)
+   Implementación en código: [tab_DOA_v3.py:439](../../PySensor2/tabs/tab_DOA_v3.py#L439)
 
    <details>
    <summary>Ver bloque de código</summary>
@@ -486,29 +303,30 @@ Además del nuevo gating del pico, aparecen dos ajustes secundarios pero relevan
    ```
    </details><br>
 
-2. **Filtro temporal algo más reactivo**
+2. **Filtro temporal (sin cambio respecto a v2 en el valor de `alpha`)**
 
-   El parámetro `alpha` pasa a `0.2`, por lo que la lectura angular responde con algo más de rapidez a nuevos eventos válidos.
+   En el estado actual de `tab_DOA_v3.py`, el parámetro `alpha` se mantiene en `0.1`.
 
-   Implementación en código: [tab_DOA_v3.py:79](../../PySensor2/tabs/tab_DOA_v3.py#L79)
+   Implementación en código: [tab_DOA_v3.py:83](../../PySensor2/tabs/tab_DOA_v3.py#L83)
 
    <details>
    <summary>Ver bloque de código</summary>
 
    ```python
-   self.alpha = 0.2
+   self.alpha = 0.1
    ```
    </details><br>
 
 #### Cambios visibles en la operación de la pestaña
 
-Desde el punto de vista práctico, esta versión puede comportarse de forma más selectiva que la anterior. Algunas medidas que en `tab_DOA_v2.py` habrían producido un ángulo ahora pueden ser descartadas con el mensaje:
+Desde el punto de vista práctico, esta versión añade un indicador de ambigüedad local del pico. En señales periódicas (por ejemplo senoidales de banco), es habitual que `peak/side` quede cerca de 1, por lo que el criterio se usa como advertencia para no frenar la validación del resto del pipeline:
 
 <details>
 <summary>Ver ejemplo de salida</summary>
 
 ```text
-[DOA] Flat correlation peak -> skip
+[DOA DEBUG] peak=345.217 side=343.655 peak/side=1.0045 threshold=1.0200
+[DOA] Flat correlation peak -> warning (continuing)
 ```
 </details><br>
 
@@ -521,11 +339,114 @@ Con ello, la pestaña da un paso más hacia una estimación DOA no solo físicam
 Las ideas clave que deja fijadas esta versión son:
 - aparece un criterio explícito de rechazo basado en la morfología local del pico;
 - el lag refinado se satura al intervalo físicamente permitido;
-- el filtrado angular se vuelve algo más rápido mediante `alpha = 0.2`.
+- el filtrado angular mantiene `alpha = 0.1` en el estado actual.
 <a id="sec-2-4"></a>
-### **[2.4 `tab_DOA4.py`](#indice-2-4)**
+### **[2.4 `tab_DOA_v4.py`](#indice-2-4)**
 
-Pendiente de completar.
+Archivo: [tab_DOA_v4.py](../../PySensor2/tabs/tab_DOA_v4.py)
+
+La versión 4 mantiene toda la base funcional de la versión 3 (ventana física por `maxlag`, `min_std`, clip de `lag_ref`, y gating local por `peak_flat_ratio`), pero añade dos criterios nuevos de calidad para estabilizar la interpretación del retardo:
+
+- un control explícito de saturación cuando el pico cae en el borde de la ventana (`|lag_int| >= maxlag`);
+- una métrica PSR (Peak-to-Sidelobe Ratio) para cuantificar si el pico domina suficientemente sobre los lóbulos laterales.
+
+#### Formulación matemática (v4)
+
+De forma compacta, los nuevos criterios de la versión 4 pueden resumirse así:
+
+1. **PSR (Peak-to-Sidelobe Ratio)**
+
+   $$\mathrm{PSR}=\frac{R[k_{\text{peak}}]-\mu_{\text{side}}}{\sigma_{\text{side}}}$$
+
+   donde μ_side y σ_side se calculan excluyendo una zona de guarda alrededor del índice de pico `k_peak`.  
+   Criterio de calidad:
+
+   $$\mathrm{PSR}<\mathrm{PSR}_{\min}\Rightarrow \text{medida de baja confianza}$$
+
+2. **Rechazo por borde (saturación de ventana)**
+
+   $$|k_{\text{peak}}|\ge k_{\max}\Rightarrow \text{rechazar (pico en borde)}$$
+
+   con
+
+   $$k_{\max}=\min\!\left(\left\lfloor\frac{d}{c}f_s\right\rfloor,\ \text{maxlag}_{fw}\right)$$
+
+   (si no existe límite de firmware, se usa solo el término físico **⌊(d/c)·f_s⌋**).
+
+3. **Refinamiento y clip físico del lag (heredado y mantenido en v4)**
+
+   $$k_{\text{ref}}=k_{\text{peak}}+\delta,\quad \delta\in[-0.5,0.5]$$
+   $$k_{\text{ref}}\leftarrow \mathrm{clip}(k_{\text{ref}},-k_{\max},+k_{\max})$$
+
+   Esto garantiza consistencia geométrica antes de convertir a TDOA y ángulo.
+
+#### Qué aporta realmente `tab_DOA_v4.py`
+
+Las novedades algorítmicas de esta versión son:
+
+1. **PSR como métrica adicional de calidad del pico**
+
+   Se calcula `psr = (peak - mu_side) / sigma_side` sobre la ventana local de correlación excluyendo un pequeño guard alrededor del máximo. Esto añade una medida más robusta que la comparación solo con vecinos inmediatos.
+
+   Implementación en código: [tab_DOA_v4.py:61](../../PySensor2/tabs/tab_DOA_v4.py#L61) y [tab_DOA_v4.py:449](../../PySensor2/tabs/tab_DOA_v4.py#L449)
+
+   <details>
+   <summary>Ver bloque de código</summary>
+
+   ```python
+   def compute_psr(corr_win, k_peak):
+     peak = float(corr_win[k_peak])
+     guard = 1
+     mask = np.ones(len(corr_win), dtype=bool)
+     mask[max(0, k_peak - guard):min(len(corr_win), k_peak + guard + 1)] = False
+     side = corr_win[mask]
+     mu = float(np.mean(side))
+     sd = float(np.std(side))
+     psr = (peak - mu) / sd
+     return psr, peak, mu, sd
+   ```
+   </details><br>
+
+2. **Rechazo de pico en borde de ventana**
+
+   Si el máximo aparece justo en el límite de búsqueda, la medida se marca como saturada y se descarta, evitando interpretar como válido un retardo potencialmente truncado por la propia ventana.
+
+   Implementación en código: [tab_DOA_v4.py:441](../../PySensor2/tabs/tab_DOA_v4.py#L441)
+
+   <details>
+   <summary>Ver bloque de código</summary>
+
+   ```python
+   if self.reject_edge_peak and abs(lag_int) >= maxlag:
+     self.log("[DOA] Peak at edge (saturation) -> skip")
+     return
+   ```
+   </details><br>
+
+3. **Integración con el pipeline heredado**
+
+   Tras los nuevos criterios de calidad, la cadena principal se conserva: correlación, refinamiento parabólico, clip físico de `lag_ref`, conversión angular y filtrado IIR.
+
+   Implementación en código: [tab_DOA_v4.py:416](../../PySensor2/tabs/tab_DOA_v4.py#L416), [tab_DOA_v4.py:423](../../PySensor2/tabs/tab_DOA_v4.py#L423) y [tab_DOA_v4.py:483](../../PySensor2/tabs/tab_DOA_v4.py#L483)
+
+#### Cambios visibles en la operación de la pestaña
+
+En señales periódicas de banco es habitual que la versión 4 emita advertencias consecutivas (`Low PSR` y `Flat correlation peak`) y aun así continúe para mostrar el resultado completo del pipeline, incluyendo `psr=...` en la línea final:
+
+<details>
+<summary>Ver ejemplo de salida</summary>
+
+```text
+[DOA] Low PSR (1.18 < 1.30) -> warning (continuing)
+[DOA DEBUG] peak=605.966 side=600.762 peak/side=1.0087 threshold=1.0200
+[DOA] Flat correlation peak -> warning (continuing)
+[DOA CH1 - CH3] fs=48000.0 Hz d=0.1000 m maxlag=13 lag_int=+6 lag_ref=+5.964 TDOA=+124.25 us angle_filt=+25.23 deg angle=+25.23 deg psr=1.18
+```
+</details><br>
+
+#### Resumen final de `tab_DOA_v4.py`
+
+La versión 4 no reemplaza el criterio de pico local de v3, sino que lo complementa con dos defensas nuevas: PSR y control de saturación en borde. Con ello, la decisión final sobre un `lag` queda mejor protegida frente a picos ambiguos o recortados por la ventana física.
 
 <a id="sec-2-5"></a>
 ### **[2.5 `tab_DOA5.py`](#indice-2-5)**
@@ -559,5 +480,5 @@ Pendiente de completar.
 
 ---
 **METADATOS DEL DOCUMENTO**
-*   **Última actualización:** 26/04/2026
-*   **Estado:** Formateado según metodología
+*   **Última actualización:** 09/05/2026
+*   **Estado:** Formateado según metodología; sección 2.1 actualizada al comportamiento actual de `tab_DOA_v1.py` y diferencias v1/v2 revisadas.
