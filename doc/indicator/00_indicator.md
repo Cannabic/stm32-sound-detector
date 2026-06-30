@@ -85,6 +85,14 @@ Documentos previstos:
 *   `11_IMU_Magnetometro_Hardware.md`: conexión real del módulo magnetómetro y diferencias frente al diseño original.
 *   `12_Mapeo_Pines.md`: mapeo consolidado MCU/firmware/hardware.
 
+#### **Imágenes de las tarjetas físicas:**
+
+<p align="center">
+  <img src="../../fotos/Indicator_board.jpg" alt="Tarjeta Indicator física" width="48%">
+  <img src="../../fotos/Sensor_and_Indicator_board.jpg" alt="Tarjetas Sensor e Indicator físicas" width="48%">
+</p>
+<p class="figure-caption" align="center">Izquierda: Tarjeta Indicator montada en su caja. Derecha: Tarjetas de pruebas Sensor e Indicator juntas.</p>
+
 <a id="sec-2-3"></a>
 ### **[2.3 Aplicación PyIndicator](#indice-2-3)**
 

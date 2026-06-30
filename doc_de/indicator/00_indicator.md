@@ -85,6 +85,14 @@ Geplante bzw. verfügbare Dokumente:
 *   `11_IMU_Magnetometro_Hardware.md`: Physische Anbindung des Magnetometer-Moduls und Unterschiede zum ursprünglichen Design.
 *   `12_Mapeo_Pines.md`: Konsolidiertes Pin-Mapping (MCU/Firmware/Hardware).
 
+#### **Bilder der physischen Platinen:**
+
+<p align="center">
+  <img src="../../fotos/Indicator_board.jpg" alt="Physisches Indicator-Board" width="48%">
+  <img src="../../fotos/Sensor_and_Indicator_board.jpg" alt="Physische Sensor- und Indicator-Boards" width="48%">
+</p>
+<p class="figure-caption" align="center">Links: Montierte Indicator-Platine in ihrem Gehäuse. Rechts: Sensor- und Indicator-Testplatinen zusammen.</p>
+
 <a id="sec-2-3"></a>
 ### **[2.3 PyIndicator-Anwendung](#indice-2-3)**
 
