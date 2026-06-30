@@ -49,19 +49,13 @@
 <a id="sec-1-1"></a>
 ### **[1.1 Marco del sistema global](#indice-1-1)**
 
-#### 1.1.1 Arquitectura general del sistema de localización sonora
-
-El sistema se basa en un array de micrófonos MEMS montados en una geometría conocida (en este caso, coplanares y separados 10 cm mediante la nueva caja). A partir de las señales capturadas, el firmware (STM32G4) extrae la información temporal/frecuencial necesaria y aplica un algoritmo de estimación DOA (Direction of Arrival), típicamente apoyado en TDOA (Time Difference of Arrival) entre canales.
+**Arquitectura general del sistema de localización sonora.** El sistema se basa en un array de micrófonos MEMS montados en una geometría conocida (en este caso, coplanares y separados 10 cm mediante la nueva caja). A partir de las señales capturadas, el firmware (STM32G4) extrae la información temporal/frecuencial necesaria y aplica un algoritmo de estimación DOA (Direction of Arrival), típicamente apoyado en TDOA (Time Difference of Arrival) entre canales.
 Los resultados (ángulos, calidad/confianza, etc.) se publican hacia la interfaz Python, donde se visualizan y se registran.
 
-#### 1.1.2 Qué entrega el DOA “acústico” por sí solo
-
-El algoritmo DOA calcula un ángulo relativo: la dirección de llegada del sonido respecto al sistema de referencia físico del array (ejes del PCB/caja).
+**Qué entrega el DOA “acústico” por sí solo.** El algoritmo DOA calcula un ángulo relativo: la dirección de llegada del sonido respecto al sistema de referencia físico del array (ejes del PCB/caja).
 Es decir, el “cero” del ángulo está definido por cómo has montado el array (por ejemplo, el eje X del PCB), no por una referencia externa.
 
-#### 1.1.3 Por qué hace falta una referencia global
-
-Si el dispositivo rota o se monta con una orientación distinta, el mismo sonido (en el mundo real) producirá un ángulo relativo distinto.
+**Por qué hace falta una referencia global.** Si el dispositivo rota o se monta con una orientación distinta, el mismo sonido (en el mundo real) producirá un ángulo relativo distinto.
 Por eso, para pasar de “dirección respecto a mi placa” a “dirección respecto al mundo”, hace falta añadir una referencia de orientación absoluta (heading). Ahí es donde entra el magnetómetro: permite expresar el DOA en un marco global (Norte magnético como referencia primaria).
 
 <br>
