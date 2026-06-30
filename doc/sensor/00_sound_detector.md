@@ -55,8 +55,8 @@ Las hojas siguientes describen, de forma estructurada, las distintas partes del 
 *   [11 - Revisión Filtro DOA](./11_Revision_Filtro_Analogico_DOA.md): Análisis y ajuste del ancho de banda y ganancia para TDOA.
 *   [12 - Command Manager Interno](./12_Command_Manager_Internal.md): Despacho de comandos, parseo y arquitectura interna del núcleo de control.
 *   [13 - Arquitectura de Adquisición ADC](./13_Arquitectura_Adquisicion_ADC.md): DMA, buffers, sincronización y flujo de captura en tiempo real.
-*   [14 - Algoritmos DSP Internos](./14_Algoritmos_DSP_Internos.md): Implementación de FFT, RMS y procesamiento digital en firmware.
-*   [15 - Localización Sonora DOA/TDOA](./15_Localizacion_Sonora_DOA_TDOA.md): Fundamentos y lógica de estimación angular basada en retardos.
+*   [14 - Algoritmos DSP Internos](./14_Algoritmos_DSP_Internos.md): Implementamiento de FFT, RMS y procesamiento digital en firmware.
+*   [15 - Localización Sonora DOA/TDOA](./15_Localizacion_Sonora_DOA_TDOA.md) (alemán: [15_Schallortung_DOA_TDOA.md](../../doc_de/sensor/15_Schallortung_DOA_TDOA.md)): Fundamentos y lógica de estimación angular basada en retardos.
 *   [32 - Driver RS485](./32_rs485_driver.md): Arquitectura y control de bajo nivel del transceptor RS485.
 *   [33 - Diferencias de Drivers RS485](./33_rs485_driver_diffs.md): Comparativa detallada entre los drivers de la tarjeta indicador y sensor.
 *   [34 - Aplicación RS485](./34_rs485_app.md): Tarea cíclica y lógica de procesamiento de tramas RS485 en la tarjeta sensor.

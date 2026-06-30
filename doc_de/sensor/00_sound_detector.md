@@ -56,7 +56,7 @@ Die folgenden Dokumente beschreiben strukturiert die verschiedenen Teile des Pro
 *   [12 - Interner Command Manager](../../doc/sensor/12_Command_Manager_Internal.md) (auf Spanisch): Befehlsverteilung, Parsing und interne Architektur des Steuerkerns.
 *   [13 - ADC-Erfassungsarchitektur](../../doc/sensor/13_Arquitectura_Adquisicion_ADC.md) (auf Spanisch): DMA, Puffer, Synchronisation und Echtzeit-Erfassung.
 *   [14 - Interne DSP-Algorithmen](../../doc/sensor/14_Algoritmos_DSP_Internos.md) (auf Spanisch): Implementierung von FFT, RMS und digitaler Verarbeitung in der Firmware.
-*   [15 - Schallortung DOA/TDOA](../../doc/sensor/15_Localizacion_Sonora_DOA_TDOA.md) (auf Spanisch): Grundlagen und Logik der Winkelschätzung basierend auf Verzögerungen.
+*   [15 - Schallortung (DOA/TDOA)](./15_Schallortung_DOA_TDOA.md): Grundlagen und Logik der Winkelschätzung basierend auf Verzögerungen.
 *   [32 - RS485-Treiber](../../doc/sensor/32_rs485_driver.md) (auf Spanisch): Architektur und Low-Level-Steuerung des RS485-Transceivers.
 *   [33 - RS485-Treiber-Unterschiede](../../doc/sensor/33_rs485_driver_diffs.md) (auf Spanisch): Detaillierter Vergleich der Treiber von Indicator- und Sensor-Boards.
 *   [34 - RS485-Anwendung](../../doc/sensor/34_rs485_app.md) (auf Spanisch): Zyklische Aufgabe und Logik zur Verarbeitung von RS485-Frames.
